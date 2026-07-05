@@ -1,0 +1,31 @@
+# Logs
+*.log
+backend.log
+frontend.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Backend ignores
+backend/target/
+backend/data/
+backend/*.db
+backend/.mvn/
+backend/bin/
+
+# Frontend ignores
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/.vercel
+frontend/*.tsbuildinfo
+frontend/next-env.d.ts
+
+# Environment variables
+.env
+.env.local
+.env.production
+.env.development
+.env.staging

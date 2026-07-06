@@ -69,4 +69,24 @@ public class TenantController {
         tenantService.generateRentPeriodsForAllActiveTenants();
         return ResponseEntity.ok("Billing periods generated successfully for all active tenants");
     }
+
+    @PutMapping("/rent-period/{periodId}/electricity")
+    public ResponseEntity<?> updateElectricity(@PathVariable Long periodId, @Valid @RequestBody com.renttracker.dto.ElectricityUpdateRequest request) {
+        try {
+            RentPeriod updated = tenantService.updateElectricityForPeriod(periodId, request);
+            return ResponseEntity.ok(updated);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
+    }
+
+    @GetMapping("/rent-period/{periodId}/electricity-suggestion")
+    public ResponseEntity<Double> getSuggestedPreviousUnits(@PathVariable Long periodId) {
+        try {
+            Double suggestion = tenantService.getSuggestedPreviousUnits(periodId);
+            return ResponseEntity.ok(suggestion);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
 }

@@ -28,6 +28,11 @@ export interface RentPeriod {
   tenant: Tenant;
   room: Room;
   period: string; // YYYY-MM
+  roomRent: number;
+  electricityUnits: number | null;
+  electricityRate: number | null;
+  electricityDue: number;
+  waterDue: number;
   rentDue: number;
   amountPaid: number;
   balanceDue: number;
@@ -57,4 +62,24 @@ export interface DashboardSummary {
   activeTenants: number;
   totalOutstandingDues: number;
   monthlyCollection: number;
+}
+
+export interface WaterPurchase {
+  id: number;
+  purchaseDate: string;
+  cost: number;
+  quantity: number;
+  vendorName: string | null;
+  remarks: string | null;
+}
+
+export interface WaterDistribution {
+  id: number;
+  tenant: Tenant;
+  distributionDate: string;
+  vesselSize: string;
+  price: number;
+  quantity: number;
+  totalCost: number;
+  remarks: string | null;
 }

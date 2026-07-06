@@ -110,7 +110,7 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="mt-4">
-            <span className="text-3xl font-bold text-white">${summary?.monthlyCollection.toFixed(2) || "0.00"}</span>
+            <span className="text-3xl font-bold text-white">Rs. {summary?.monthlyCollection.toFixed(2) || "0.00"}</span>
             <div className="mt-2 flex items-center gap-1 text-xs text-emerald-400">
               <TrendingUp className="h-3.5 w-3.5" />
               <span>Current Calendar Month</span>
@@ -128,7 +128,7 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="mt-4">
-            <span className="text-3xl font-bold text-white">${summary?.totalOutstandingDues.toFixed(2) || "0.00"}</span>
+            <span className="text-3xl font-bold text-white">Rs. {summary?.totalOutstandingDues.toFixed(2) || "0.00"}</span>
             <div className="mt-2 flex items-center gap-1 text-xs text-rose-400">
               <span>All active/historical periods</span>
             </div>
@@ -218,7 +218,7 @@ export default function Dashboard() {
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-bold text-white">+${payment.amount.toFixed(2)}</p>
+                    <p className="text-sm font-bold text-white">+Rs. {payment.amount.toFixed(2)}</p>
                     <p className="text-xs text-zinc-500">
                       {new Date(payment.paymentDate).toLocaleDateString(undefined, { 
                         month: 'short', 
@@ -293,14 +293,14 @@ export default function Dashboard() {
                 <div className="h-3 w-3 rounded bg-emerald-500"></div>
                 <span className="text-zinc-400">Collections</span>
               </div>
-              <span className="font-semibold text-white">${summary?.monthlyCollection.toFixed(2)}</span>
+              <span className="font-semibold text-white">Rs. {summary?.monthlyCollection.toFixed(2)}</span>
             </div>
             <div className="flex items-center justify-between text-xs">
               <div className="flex items-center gap-2">
                 <div className="h-3 w-3 rounded bg-rose-500"></div>
                 <span className="text-zinc-400">Dues</span>
               </div>
-              <span className="font-semibold text-white">${summary?.totalOutstandingDues.toFixed(2)}</span>
+              <span className="font-semibold text-white">Rs. {summary?.totalOutstandingDues.toFixed(2)}</span>
             </div>
           </div>
         </div>

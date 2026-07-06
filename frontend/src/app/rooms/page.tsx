@@ -209,8 +209,7 @@ export default function RoomsPage() {
 
                         {/* Base Rent */}
                         <div className="flex items-center gap-1 mt-2 text-zinc-400 text-sm">
-                          <DollarSign className="h-4 w-4 text-zinc-500" />
-                          <span className="font-medium text-white">${room.baseRent.toFixed(2)}</span>
+                          <span className="font-medium text-white">Rs. {room.baseRent.toFixed(2)}</span>
                           <span className="text-xs text-zinc-500">/ month</span>
                         </div>
                       </div>
@@ -292,9 +291,9 @@ export default function RoomsPage() {
 
               {/* Base Rent */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Base Rent ($ / month)</label>
+                <label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Base Rent (Rs. / month)</label>
                 <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500 text-sm">$</span>
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-550 text-xs">Rs.</span>
                   <input 
                     type="number"
                     placeholder="e.g. 1200"

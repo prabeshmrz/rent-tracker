@@ -8,7 +8,9 @@ import {
   RoomStatus,
   TenantStatus,
   PaymentMethod,
-  AllocationMode
+  AllocationMode,
+  WaterPurchase,
+  WaterDistribution
 } from "@/types";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080/api";
@@ -88,6 +90,81 @@ export const api = {
       throw new Error(await res.text());
     }
     return res.text();
+  },
+
+  // Electricity
+  async updateElectricity(periodId: number, data: { currentUnits: number; rate: number; previousUnits?: number }): Promise<RentPeriod> {
+    const res = await fetch(`${API_BASE_URL}/tenants/rent-period/${periodId}/electricity`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    return handleResponse<RentPeriod>(res);
+  },
+
+  async getElectricitySuggestion(periodId: number): Promise<number> {
+    const res = await fetch(`${API_BASE_URL}/tenants/rent-period/${periodId}/electricity-suggestion`);
+    return handleResponse<number>(res);
+  },
+
+  // Water Purchases
+  async getWaterPurchases(): Promise<WaterPurchase[]> {
+    const res = await fetch(`${API_BASE_URL}/water/purchases`);
+    return handleResponse<WaterPurchase[]>(res);
+  },
+
+  async createWaterPurchase(data: { purchaseDate: string; cost: number; quantity: number; vendorName?: string; remarks?: string }): Promise<WaterPurchase> {
+    const res = await fetch(`${API_BASE_URL}/water/purchases`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    return handleResponse<WaterPurchase>(res);
+  },
+
+  async deleteWaterPurchase(id: number): Promise<void> {
+    const res = await fetch(`${API_BASE_URL}/water/purchases/${id}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) {
+      throw new Error(await res.text() || "Failed to delete water purchase");
+    }
+  },
+
+  // Water Distributions
+  async getWaterDistributions(): Promise<WaterDistribution[]> {
+    const res = await fetch(`${API_BASE_URL}/water/distributions`);
+    return handleResponse<WaterDistribution[]>(res);
+  },
+
+  async getTenantWaterDistributions(tenantId: number): Promise<WaterDistribution[]> {
+    const res = await fetch(`${API_BASE_URL}/water/distributions/tenant/${tenantId}`);
+    return handleResponse<WaterDistribution[]>(res);
+  },
+
+  async createWaterDistribution(data: {
+    tenant: { id: number };
+    distributionDate: string;
+    vesselSize: string;
+    price: number;
+    quantity: number;
+    remarks?: string;
+  }): Promise<WaterDistribution> {
+    const res = await fetch(`${API_BASE_URL}/water/distributions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    return handleResponse<WaterDistribution>(res);
+  },
+
+  async deleteWaterDistribution(id: number): Promise<void> {
+    const res = await fetch(`${API_BASE_URL}/water/distributions/${id}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) {
+      throw new Error(await res.text() || "Failed to delete water distribution");
+    }
   },
 
   // Payments

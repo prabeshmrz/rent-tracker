@@ -9,12 +9,13 @@ import {
   User, 
   History, 
   AlertCircle, 
-  DollarSign, 
   Calendar,
   X,
   CreditCard,
   Layers,
-  ArrowRight
+  ArrowRight,
+  Bolt,
+  Droplet
 } from "lucide-react";
 
 export default function PaymentsPage() {
@@ -41,6 +42,17 @@ export default function PaymentsPage() {
   
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Electricity Modal Form State
+  const [showElectricityModal, setShowElectricityModal] = useState(false);
+  const [elecPeriodId, setElecPeriodId] = useState<number | null>(null);
+  const [elecPeriodName, setElecPeriodName] = useState("");
+  const [elecCurrentUnits, setElecCurrentUnits] = useState("");
+  const [elecPreviousUnits, setElecPreviousUnits] = useState("");
+  const [elecRate, setElecRate] = useState("10"); // Default rate Rs. 10 per unit
+  const [elecSuggestionLoading, setElecSuggestionLoading] = useState(false);
+  const [elecFormError, setElecFormError] = useState<string | null>(null);
+  const [elecSubmitting, setElecSubmitting] = useState(false);
 
   // Load Initial Tenants
   async function loadInitialData() {
@@ -129,6 +141,74 @@ export default function PaymentsPage() {
     }));
   };
 
+  const handleOpenElectricityModal = async (period: RentPeriod) => {
+    setElecPeriodId(period.id);
+    setElecPeriodName(new Date(period.period + "-02").toLocaleDateString(undefined, { 
+      month: 'long', 
+      year: 'numeric' 
+    }));
+    setElecCurrentUnits(period.electricityUnits !== null ? period.electricityUnits.toString() : "");
+    setElecRate(period.electricityRate !== null ? period.electricityRate.toString() : "10");
+    setElecFormError(null);
+    setShowElectricityModal(true);
+
+    // Fetch suggestion for previous reading
+    try {
+      setElecSuggestionLoading(true);
+      const suggested = await api.getElectricitySuggestion(period.id);
+      setElecPreviousUnits(suggested.toString());
+    } catch (err) {
+      console.error("Failed to load suggested previous electricity units", err);
+      setElecPreviousUnits("0");
+    } finally {
+      setElecSuggestionLoading(false);
+    }
+  };
+
+  const handleSaveElectricity = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setElecFormError(null);
+
+    if (elecPeriodId === null) return;
+
+    const currentNum = parseFloat(elecCurrentUnits);
+    const prevNum = parseFloat(elecPreviousUnits);
+    const rateNum = parseFloat(elecRate);
+
+    if (isNaN(currentNum) || currentNum < 0) {
+      setElecFormError("Current units must be a non-negative number.");
+      return;
+    }
+    if (isNaN(prevNum) || prevNum < 0) {
+      setElecFormError("Previous units must be a non-negative number.");
+      return;
+    }
+    if (currentNum < prevNum) {
+      setElecFormError(`Current units (${currentNum}) cannot be less than previous units (${prevNum}).`);
+      return;
+    }
+    if (isNaN(rateNum) || rateNum < 0) {
+      setElecFormError("Rate per unit must be a non-negative number.");
+      return;
+    }
+
+    try {
+      setElecSubmitting(true);
+      await api.updateElectricity(elecPeriodId, {
+        currentUnits: currentNum,
+        previousUnits: prevNum,
+        rate: rateNum
+      });
+      setShowElectricityModal(false);
+      loadTenantLedger(selectedTenantId);
+      loadInitialData(); // Refresh summary dues
+    } catch (err: any) {
+      setElecFormError(err.message || "Failed to update electricity reading.");
+    } finally {
+      setElecSubmitting(false);
+    }
+  };
+
   const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
@@ -158,7 +238,7 @@ export default function PaymentsPage() {
             return;
           }
           if (valNum > period.balanceDue) {
-            setFormError(`Allocation for ${period.period} ($${valNum}) exceeds balance due ($${period.balanceDue})`);
+            setFormError(`Allocation for ${period.period} (Rs. ${valNum}) exceeds balance due (Rs. ${period.balanceDue})`);
             return;
           }
           if (valNum > 0) {
@@ -172,7 +252,7 @@ export default function PaymentsPage() {
       }
 
       if (Math.abs(sumAllocated - amountNum) > 0.01) {
-        setFormError(`Sum of manual allocations ($${sumAllocated.toFixed(2)}) must exactly equal payment amount ($${amountNum.toFixed(2)})`);
+        setFormError(`Sum of manual allocations (Rs. ${sumAllocated.toFixed(2)}) must exactly equal payment amount (Rs. ${amountNum.toFixed(2)})`);
         return;
       }
     }
@@ -262,7 +342,6 @@ export default function PaymentsPage() {
         </div>
         <button 
           onClick={() => {
-            // Pre-fill modal with currently selected tenant
             setPaymentTenantId(selectedTenantId);
             setShowModal(true);
           }}
@@ -302,7 +381,7 @@ export default function PaymentsPage() {
                 <div className="bg-zinc-900/40 p-4 rounded-xl border border-zinc-800/50">
                   <span className="text-xs text-zinc-400 block font-semibold uppercase tracking-wider">Outstanding Balance</span>
                   <span className={`text-2xl font-extrabold mt-1 block ${selectedTenantOutstanding > 0 ? "text-rose-400 animate-pulse" : "text-emerald-400"}`}>
-                    ${selectedTenantOutstanding.toFixed(2)}
+                    Rs. {selectedTenantOutstanding.toFixed(2)}
                   </span>
                 </div>
               </div>
@@ -334,28 +413,53 @@ export default function PaymentsPage() {
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="border-b border-zinc-800/60 pb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                          <th className="py-2.5 pr-4">Period</th>
-                          <th className="py-2.5 px-4 text-right">Rent Due</th>
-                          <th className="py-2.5 px-4 text-right">Paid</th>
-                          <th className="py-2.5 px-4 text-right">Balance Due</th>
-                          <th className="py-2.5 pl-4 text-right">Status</th>
+                          <th className="py-2.5 pr-2">Period</th>
+                          <th className="py-2.5 px-2 text-right">Room Rent</th>
+                          <th className="py-2.5 px-2 text-right">Electricity</th>
+                          <th className="py-2.5 px-2 text-right">Water</th>
+                          <th className="py-2.5 px-2 text-right">Total Due</th>
+                          <th className="py-2.5 px-2 text-right">Paid</th>
+                          <th className="py-2.5 px-2 text-right">Balance</th>
+                          <th className="py-2.5 pl-2 text-right">Status</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-800/40">
                         {rentPeriods.map((period) => (
-                          <tr key={period.id} className="text-sm font-medium hover:bg-zinc-800/5 transition">
-                            <td className="py-3 pr-4 text-white">
+                          <tr key={period.id} className="text-sm font-medium hover:bg-zinc-850/5 transition">
+                            <td className="py-3 pr-2 text-white font-semibold">
                               {new Date(period.period + "-02").toLocaleDateString(undefined, { 
-                                month: 'long', 
+                                month: 'short', 
                                 year: 'numeric' 
                               })}
                             </td>
-                            <td className="py-3 px-4 text-right text-zinc-400">${period.rentDue.toFixed(2)}</td>
-                            <td className="py-3 px-4 text-right text-emerald-400">${period.amountPaid.toFixed(2)}</td>
-                            <td className={`py-3 px-4 text-right font-semibold ${period.balanceDue > 0 ? "text-rose-400" : "text-zinc-500"}`}>
-                              ${period.balanceDue.toFixed(2)}
+                            <td className="py-3 px-2 text-right text-zinc-400 font-mono">Rs. {period.roomRent.toFixed(2)}</td>
+                            <td className="py-3 px-2 text-right">
+                              {period.electricityUnits !== null ? (
+                                <div className="inline-flex flex-col items-end">
+                                  <span className="text-white font-mono">Rs. {period.electricityDue.toFixed(2)}</span>
+                                  <button
+                                    onClick={() => handleOpenElectricityModal(period)}
+                                    className="text-[10px] text-emerald-450 hover:underline cursor-pointer"
+                                  >
+                                    {period.electricityUnits} u @ Rs.{period.electricityRate}
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  onClick={() => handleOpenElectricityModal(period)}
+                                  className="text-xs text-emerald-450 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Bolt className="h-3 w-3" /> + Add Units
+                                </button>
+                              )}
                             </td>
-                            <td className="py-3 pl-4 text-right">
+                            <td className="py-3 px-2 text-right text-zinc-400 font-mono">Rs. {period.waterDue.toFixed(2)}</td>
+                            <td className="py-3 px-2 text-right text-white font-bold font-mono">Rs. {period.rentDue.toFixed(2)}</td>
+                            <td className="py-3 px-2 text-right text-emerald-400 font-mono">Rs. {period.amountPaid.toFixed(2)}</td>
+                            <td className={`py-3 px-2 text-right font-bold font-mono ${period.balanceDue > 0 ? "text-rose-400" : "text-zinc-550"}`}>
+                              Rs. {period.balanceDue.toFixed(2)}
+                            </td>
+                            <td className="py-3 pl-2 text-right">
                               <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase ${getStatusBadgeClass(period.status)}`}>
                                 {period.status.replace("_", " ")}
                               </span>
@@ -389,7 +493,7 @@ export default function PaymentsPage() {
                       <div key={pmt.id} className="py-4 flex justify-between items-center group first:pt-0 last:pb-0">
                         <div className="space-y-1">
                           <p className="text-sm font-bold text-white flex items-center gap-2">
-                            <span>Amount Received: ${pmt.amount.toFixed(2)}</span>
+                            <span>Amount Received: Rs. {pmt.amount.toFixed(2)}</span>
                             <span className="text-[10px] bg-zinc-800 text-zinc-400 px-2 py-0.5 rounded-full uppercase tracking-wider">
                               {pmt.paymentMethod}
                             </span>
@@ -412,7 +516,7 @@ export default function PaymentsPage() {
                             try {
                               const allocations = await api.getPaymentAllocations(pmt.id);
                               alert("Payment Allocations:\n" + allocations.map(a => 
-                                `- Allocated $${a.allocatedAmount.toFixed(2)} to ${a.rentPeriod.period}`
+                                `- Allocated Rs. ${a.allocatedAmount.toFixed(2)} to ${a.rentPeriod.period}`
                               ).join("\n"));
                             } catch (err: any) {
                               alert("Failed: " + err.message);
@@ -439,7 +543,125 @@ export default function PaymentsPage() {
 
       </div>
 
-      {/* Record Payment Modal */}
+      {/* Electricity Reading Modal */}
+      {showElectricityModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto">
+          <div className="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden shadow-2xl glass-panel my-8 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex justify-between items-center px-6 py-4 border-b border-zinc-850">
+              <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                <Bolt className="h-5 w-5 text-emerald-500" /> Electricity Reading - {elecPeriodName}
+              </h2>
+              <button 
+                onClick={() => {
+                  setShowElectricityModal(false);
+                  setElecFormError(null);
+                }}
+                className="text-zinc-400 hover:text-white rounded-lg p-1 hover:bg-zinc-800/50 transition cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveElectricity} className="p-6 space-y-4">
+              {elecFormError && (
+                <div className="bg-red-500/10 border border-red-500/20 text-red-400 rounded-lg p-3 text-xs flex items-center gap-2">
+                  <AlertCircle className="h-4 w-4 flex-shrink-0" />
+                  <span>{elecFormError}</span>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Previous Reading (Units)</label>
+                <input
+                  type="number"
+                  value={elecPreviousUnits}
+                  onChange={(e) => setElecPreviousUnits(e.target.value)}
+                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 transition"
+                  min="0"
+                  step="0.01"
+                  disabled={elecSuggestionLoading}
+                  placeholder={elecSuggestionLoading ? "Loading..." : "0"}
+                  required
+                />
+                <span className="text-[10px] text-zinc-555 italic block mt-0.5">Usually auto-populated from previous month's final units reading.</span>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Current Reading (Units)</label>
+                <input
+                  type="number"
+                  value={elecCurrentUnits}
+                  onChange={(e) => setElecCurrentUnits(e.target.value)}
+                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 transition"
+                  min="0"
+                  step="0.01"
+                  placeholder="0.00"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Rate per Unit (Rs.)</label>
+                <input
+                  type="number"
+                  value={elecRate}
+                  onChange={(e) => setElecRate(e.target.value)}
+                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 transition"
+                  min="0"
+                  step="0.01"
+                  required
+                />
+              </div>
+
+              {/* Dynamic Calculation Preview */}
+              {elecCurrentUnits && elecPreviousUnits && elecRate && (
+                <div className="bg-zinc-950/60 p-4 rounded-xl border border-zinc-800 text-xs space-y-2">
+                  <div className="flex justify-between text-zinc-400">
+                    <span>Units Used:</span>
+                    <span className="font-semibold text-white font-mono">
+                      {Math.max(0, parseFloat(elecCurrentUnits) - parseFloat(elecPreviousUnits)).toFixed(2)} units
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-zinc-400">
+                    <span>Calculation:</span>
+                    <span className="font-semibold text-zinc-300 font-mono">
+                      ({parseFloat(elecCurrentUnits).toFixed(2)} - {parseFloat(elecPreviousUnits).toFixed(2)}) * Rs. {parseFloat(elecRate).toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="border-t border-zinc-800/80 pt-2 mt-2 flex justify-between text-emerald-400 font-bold">
+                    <span>Total Due Charge:</span>
+                    <span className="font-mono">
+                      Rs. {(Math.max(0, parseFloat(elecCurrentUnits) - parseFloat(elecPreviousUnits)) * parseFloat(elecRate)).toFixed(2)}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex gap-4 pt-4 border-t border-zinc-850">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowElectricityModal(false);
+                    setElecFormError(null);
+                  }}
+                  className="flex-1 rounded-xl bg-zinc-800 py-2.5 text-sm font-semibold text-white hover:bg-zinc-700 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={elecSubmitting}
+                  className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  {elecSubmitting ? "Saving..." : "Save Reading"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Record Collection Modal */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto">
           <div className="w-full max-w-lg bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden shadow-2xl glass-panel my-8 animate-in fade-in zoom-in-95 duration-150">
@@ -486,15 +708,15 @@ export default function PaymentsPage() {
 
               {/* Amount */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Received Amount ($)</label>
+                <label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Received Amount (Rs.)</label>
                 <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500 text-sm">$</span>
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-550 text-xs">Rs.</span>
                   <input
                     type="number"
                     placeholder="0.00"
                     value={paymentAmount}
                     onChange={(e) => setPaymentAmount(e.target.value)}
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl pl-8 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 transition"
+                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl pl-12 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 transition"
                     min="0"
                     step="0.01"
                     required
@@ -580,21 +802,31 @@ export default function PaymentsPage() {
                   ) : (
                     <div className="space-y-3">
                       {tenantOutstandingPeriods.map(period => (
-                        <div key={period.id} className="flex items-center justify-between gap-4 text-xs font-semibold">
-                          <span className="text-zinc-300 min-w-[120px]">
-                            {new Date(period.period + "-02").toLocaleDateString(undefined, { 
-                              month: 'short', 
-                              year: 'numeric' 
-                            })} (Due: ${period.balanceDue.toFixed(2)})
-                          </span>
-                          <div className="relative flex-1">
-                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500">$</span>
+                        <div key={period.id} className="flex flex-col gap-1.5 p-2 rounded bg-zinc-900 border border-zinc-800">
+                          <div className="flex justify-between items-center text-xs text-zinc-300 font-semibold">
+                            <span>
+                              {new Date(period.period + "-02").toLocaleDateString(undefined, { 
+                                month: 'short', 
+                                year: 'numeric' 
+                              })}
+                            </span>
+                            <span className="text-zinc-400 font-mono">
+                              Due: Rs. {period.balanceDue.toFixed(2)}
+                            </span>
+                          </div>
+                          <div className="text-[10px] text-zinc-550 flex gap-2.5">
+                            <span>Room: Rs. {period.roomRent}</span>
+                            <span>Elec: Rs. {period.electricityDue}</span>
+                            <span>Water: Rs. {period.waterDue}</span>
+                          </div>
+                          <div className="relative mt-1 flex-1">
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-550 text-xs">Rs.</span>
                             <input
                               type="number"
                               placeholder="0.00"
                               value={manualAllocations[period.id] || ""}
                               onChange={(e) => handleManualAllocationChange(period.id, e.target.value)}
-                              className="w-full bg-zinc-950 border border-zinc-800 rounded-lg pl-6 pr-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500 transition"
+                              className="w-full bg-zinc-950 border border-zinc-800 rounded-lg pl-10 pr-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500 transition"
                               min="0"
                               step="0.01"
                             />

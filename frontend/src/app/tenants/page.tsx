@@ -348,7 +348,7 @@ export default function TenantsPage() {
                     <option value="">-- Select a Vacant Room --</option>
                     {vacantRooms.map(room => (
                       <option key={room.id} value={room.id}>
-                        Floor {room.floorNumber} - Room {room.roomNumber} (${room.baseRent}/mo)
+                        Floor {room.floorNumber} - Room {room.roomNumber} (Rs. {room.baseRent}/mo)
                       </option>
                     ))}
                   </select>

@@ -1,6 +1,7 @@
 package com.renttracker.service;
 
 import com.renttracker.dto.TenantRequest;
+import com.renttracker.dto.ElectricityUpdateRequest;
 import com.renttracker.model.*;
 import com.renttracker.repository.RoomRepository;
 import com.renttracker.repository.TenantRepository;
@@ -110,9 +111,8 @@ public class TenantService {
                         .tenant(tenant)
                         .room(tenant.getRoom())
                         .period(periodStr)
-                        .rentDue(tenant.getRoom().getBaseRent())
+                        .roomRent(tenant.getRoom().getBaseRent())
                         .amountPaid(BigDecimal.ZERO)
-                        .balanceDue(tenant.getRoom().getBaseRent())
                         .status(RentPeriodStatus.UNPAID)
                         .build();
                 rentPeriodRepository.save(period);
@@ -126,6 +126,82 @@ public class TenantService {
         List<Tenant> activeTenants = tenantRepository.findByStatus(TenantStatus.ACTIVE);
         for (Tenant tenant : activeTenants) {
             generateRentPeriodsForTenant(tenant);
+        }
+    }
+
+    @Transactional
+    public RentPeriod updateElectricityForPeriod(Long periodId, ElectricityUpdateRequest request) {
+        RentPeriod period = rentPeriodRepository.findById(periodId)
+                .orElseThrow(() -> new IllegalArgumentException("Rent period not found with ID: " + periodId));
+
+        Double current = request.getCurrentUnits();
+        BigDecimal rate = request.getRate();
+        Double previous = request.getPreviousUnits();
+
+        if (previous == null) {
+            // Find previous month's units
+            YearMonth currentYM = YearMonth.parse(period.getPeriod());
+            String previousPeriodStr = currentYM.minusMonths(1).toString();
+            
+            // Check if there is a RentPeriod for previous month
+            RentPeriod previousPeriod = rentPeriodRepository.findByTenantIdAndPeriod(period.getTenant().getId(), previousPeriodStr).orElse(null);
+            if (previousPeriod != null && previousPeriod.getElectricityUnits() != null) {
+                previous = previousPeriod.getElectricityUnits();
+            } else {
+                previous = 0.0;
+            }
+        }
+
+        double unitsUsed = Math.max(0.0, current - previous);
+        BigDecimal charge = BigDecimal.valueOf(unitsUsed).multiply(rate);
+
+        period.setElectricityUnits(current);
+        period.setElectricityRate(rate);
+        period.setElectricityDue(charge);
+        
+        RentPeriod savedPeriod = rentPeriodRepository.save(period);
+
+        // Cascade recalculation to next month(s) if they already have readings
+        cascadeElectricityRecalculation(period.getTenant().getId(), period.getPeriod());
+
+        return savedPeriod;
+    }
+
+    @Transactional(readOnly = true)
+    public Double getSuggestedPreviousUnits(Long periodId) {
+        RentPeriod period = rentPeriodRepository.findById(periodId)
+                .orElseThrow(() -> new IllegalArgumentException("Rent period not found with ID: " + periodId));
+        
+        YearMonth currentYM = YearMonth.parse(period.getPeriod());
+        String previousPeriodStr = currentYM.minusMonths(1).toString();
+        
+        return rentPeriodRepository.findByTenantIdAndPeriod(period.getTenant().getId(), previousPeriodStr)
+                .map(p -> p.getElectricityUnits() != null ? p.getElectricityUnits() : 0.0)
+                .orElse(0.0);
+    }
+
+    private void cascadeElectricityRecalculation(Long tenantId, String startPeriodStr) {
+        YearMonth currentYM = YearMonth.parse(startPeriodStr);
+        double previousUnits = rentPeriodRepository.findByTenantIdAndPeriod(tenantId, startPeriodStr)
+                .map(p -> p.getElectricityUnits() != null ? p.getElectricityUnits() : 0.0)
+                .orElse(0.0);
+
+        YearMonth nextYM = currentYM.plusMonths(1);
+        while (true) {
+            RentPeriod nextPeriod = rentPeriodRepository.findByTenantIdAndPeriod(tenantId, nextYM.toString()).orElse(null);
+            if (nextPeriod == null || nextPeriod.getElectricityUnits() == null) {
+                break;
+            }
+            
+            double currentUnits = nextPeriod.getElectricityUnits();
+            double unitsUsed = Math.max(0.0, currentUnits - previousUnits);
+            BigDecimal charge = BigDecimal.valueOf(unitsUsed).multiply(nextPeriod.getElectricityRate() != null ? nextPeriod.getElectricityRate() : BigDecimal.valueOf(10));
+            
+            nextPeriod.setElectricityDue(charge);
+            rentPeriodRepository.save(nextPeriod);
+            
+            previousUnits = currentUnits;
+            nextYM = nextYM.plusMonths(1);
         }
     }
 }
